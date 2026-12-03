@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Approval explanation guard",
+    "description": "Forces every permission dialog to show 【目的】【影响】【风险】 (purpose, impact, risk), filling missing items with explicit placeholders rather than silently omitting them."
+  }
+}

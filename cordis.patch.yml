@@ -1,0 +1,5 @@
+# Insert the approval-explanation host plugin into this profile's layer stack.
+- insert:
+    - id: approval-explanation
+      name: '@local/approval-explanation'
+      config: {}
