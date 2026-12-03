@@ -1,7 +1,7 @@
 /**
  * @local/approval-explanation — Host plugin.
  *
- * Goal: every DSH permission dialog must show 【目的】【影响】【风险】 even when
+ * Goal: every DSH permission dialog must show 【目的】【怎么做】【风险】 even when
  * the asking agent (or a guard/hook) supplied only a terse reason. Long-term
  * memory in AGENTS.md is advisory; this plugin enforces the format in code.
  *
@@ -14,16 +14,16 @@
  * The listener never claims the decision: it always delegates via next().
  */
 
-const MARKERS = ['【目的】', '【影响】', '【风险】']
-const KINDS = ['purpose', 'impact', 'risk']
+const MARKERS = ['【目的】', '【怎么做】', '【风险】']
+const KINDS = ['purpose', 'how', 'risk']
 const SECTION_NAME = 'approval-explanation:rule'
 
 const PROMPT_RULE = [
   '权限请求说明格式（强制）：每当你发起任何需要用户批准/授权/提权的请求（write/edit 提权、plugin_manager、安装/卸载、危险命令等），',
   '必须在请求说明中明确写出三项，缺一不可：',
-  '【目的】这一步要做什么、为什么必须做；',
-  '【影响】会改动哪些文件/目录/配置/系统状态、影响范围；',
-  '【风险】最坏情况、能否回滚、是否涉及敏感数据或不可逆操作。',
+  '【目的】为什么做；',
+  '【怎么做】怎么做；',
+  '【风险】最坏结果、能否回退。',
   '这项要求由 approval-explanation 插件在审批弹窗处强制校验；缺失的字段会被插件替换为占位提示，用户可能因此拒绝授权。',
 ].join('\n')
 
@@ -35,9 +35,9 @@ const LABELS = {
     en: 'Purpose', zh: '目的', ja: '目的', es: 'Propósito',
     fr: 'Objectif', de: 'Zweck', ru: 'Цель', pt: 'Finalidade',
   },
-  impact: {
-    en: 'Impact', zh: '影响', ja: '影響', es: 'Impacto',
-    fr: 'Impact', de: 'Auswirkung', ru: 'Влияние', pt: 'Impacto',
+  how: {
+    en: 'How', zh: '怎么做', ja: '方法', es: 'Cómo',
+    fr: 'Comment', de: 'Wie', ru: 'Как', pt: 'Como',
   },
   risk: {
     en: 'Risk', zh: '风险', ja: 'リスク', es: 'Riesgo',

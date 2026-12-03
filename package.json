@@ -1,6 +1,6 @@
 {
   "name": "@local/approval-explanation",
-  "description": "Force every DSH permission dialog to carry 【目的】【影响】【风险】 explanations, even when the agent's original request omits them.",
+  "description": "Force every DSH permission dialog to carry 【目的】【怎么做】【风险】 explanations, even when the agent's original request omits them.",
   "version": "1.0.0",
   "private": true,
   "type": "module",
