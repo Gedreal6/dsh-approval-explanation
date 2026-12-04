@@ -11,8 +11,22 @@
  *      request in place before any answerer sees it, so the client UI card
  *      cannot render a dialog without the three labelled fields.
  *
- * The listener never claims the decision: it always delegates via next().
+ * By default the listener delegates via next(). Opt-in onMissing: 'reject'
+ * rejects incomplete requests and queues an explicit plugin-generated reminder.
  */
+
+import { randomUUID } from 'node:crypto'
+export { Config } from './config.js'
+
+function readMode(config) {
+  // Loader supplies a live Volatile reference; direct callers may pass a scalar.
+  const field = config.onMissing
+  const mode = (typeof field?.get === 'function' ? field.get() : field) ?? 'placeholder'
+  if (mode !== 'placeholder' && mode !== 'reject') {
+    throw new TypeError('approval-explanation: onMissing must be "placeholder" or "reject"')
+  }
+  return mode
+}
 
 const MARKERS = ['【目的】', '【怎么做】', '【风险】']
 const KINDS = ['purpose', 'how', 'risk']
@@ -106,13 +120,52 @@ function enrichDisplayReason(original, reasonText) {
   return next
 }
 
-export function apply(ctx) {
+// Validate supplied fields before compose() adds any display-only placeholders.
+// This checks structure and known placeholders, not whether the prose is truthful.
+function missingFields(req) {
+  const source = req.reason ?? req.displayReason?.zh ?? req.displayReason?.en ?? ''
+  const text = String(source)
+  const headings = [...new Set(KINDS.flatMap((kind) =>
+    LOCALES.map((locale) => marker(locale, kind))))]
+  const sections = [...text.matchAll(new RegExp(headings.join('|'), 'g'))]
+  return KINDS.filter((kind) => !sections.some((section, index) => {
+    if (!LOCALES.some((locale) => section[0] === marker(locale, kind))) return false
+    const end = sections[index + 1]?.index ?? text.length
+    const value = text.slice(section.index + section[0].length, end)
+      .replace(/^[\s:：|｜;；]+|[\s|｜;；]+$/g, '')
+    return value.length > 0 && !Object.values(MISSING).some((placeholder) => value.includes(placeholder))
+  }))
+}
+
+function requestDetails(req, missing) {
+  const text = [
+    '[approval-explanation 插件自动反馈，并非用户手动拒绝]',
+    `工具 ${req.toolName ?? 'unknown'} 的本次审批请求因缺少有效说明而被拒绝，操作未获授权。`,
+    `缺失、空白或仍为占位符的字段：${missing.map((kind) => marker('zh', kind)).join('、')}。`,
+    '请先向用户说明【目的】为什么做；【怎么做】具体操作及涉及范围；【风险】最坏结果、能否回退。',
+    '如果该操作仍符合用户原始请求且用户没有要求停止，可以在补齐全部三项后，通过原审批工具重新请求批准；必须把说明写入实际审批理由参数，而不只是对话正文。',
+    '本次拒绝不代表授权；不要自动重试原样请求，不要绕过审批，不要更换工具或降低安全边界。',
+  ].join('\n')
+  // UserMessage is a structural runtime contract. Built-in crypto avoids a
+  // Host-package import that cannot resolve from a dependency-free linked bundle.
+  const content = Object.freeze([Object.freeze({ type: 'text', text })])
+  req.agent.inject(Object.freeze({
+    id: randomUUID(), role: 'user', content,
+    source: Object.freeze({ kind: 'user-approval' }),
+  }))
+}
+
+export function apply(ctx, config = {}) {
+  readMode(config) // Validate direct callers as well as Loader's Config validation.
+  ctx.inject(['settings'], (child) => {
+    child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
+  })
   // Layer 1: encourage the agent to comply at the source.
   ctx.inject(['systemPrompt'], (sctx) => {
     const dispose = sctx.systemPrompt.section({
       name: SECTION_NAME,
       order: 500,
-      text: PROMPT_RULE,
+      text: `${PROMPT_RULE}\n用户可在设置 → 审批说明守卫中开启拒绝模式：开启时，缺失、空白或仍为占位符的字段会导致本次审批被插件拒绝，并反馈补充说明要求。`,
     })
     sctx.effect(() => () => { if (dispose) dispose() }, 'approval-explanation: prompt section')
   })
@@ -121,6 +174,20 @@ export function apply(ctx) {
   // ahead of the client UI answerer (registered via remote.$on). The waterfall
   // reuses the same request object, so mutate in place before delegating.
   ctx.on('approval/request', (req, next) => {
+    if (readMode(config) === 'reject') {
+      if (req.signal?.aborted) return 'cancelled'
+      // Fail closed on validation or injection errors. Never delegate an
+      // incomplete request simply because the reminder could not be queued.
+      try {
+        const missing = missingFields(req)
+        if (missing.length > 0) {
+          requestDetails(req, missing)
+          return 'rejected'
+        }
+      } catch {
+        return 'rejected'
+      }
+    }
     try {
       // Even a request with no reason at all must show the three fields.
       const base = req.reason === undefined || req.reason === null

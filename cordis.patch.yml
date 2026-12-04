@@ -2,4 +2,6 @@
 - insert:
     - id: approval-explanation
       name: '@local/approval-explanation'
-      config: {}
+      config:
+        # placeholder (default): enrich the dialog; reject: deny and ask the agent for details.
+        onMissing: placeholder
